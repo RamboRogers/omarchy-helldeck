@@ -43,7 +43,8 @@ BarWidget {
             || typeof data.armed !== "boolean" || typeof data.focused !== "boolean"
             || !Array.isArray(data.loadout)) {
             snapshot = null
-            problem = code === 127 ? "Install HellDeck 0.2 or later in ~/.local/bin."
+            problem = timedOut(code) ? "Status timed out. Tap Retry."
+                    : code === 127 ? "Install HellDeck 0.2 or later in ~/.local/bin."
                                    : "Status unavailable. Check helldeck status --json."
             return
         }
@@ -62,12 +63,22 @@ BarWidget {
         onTriggered: root.refresh()
     }
 
-    // env returns a normal exit code even if the companion is not installed.
+    // Keep paths and arguments out of the script. Bound both streams before
+    // Quickshell buffers them, and time out the whole pipeline including head.
+    function bounded(seconds, argv) {
+        return ["/usr/bin/timeout", "--kill-after=1s", seconds + "s",
+                "/usr/bin/bash", "--noprofile", "--norc", "-o", "pipefail",
+                "-c", '"$@" 2>&1 | /usr/bin/head -c 8192', "helldeck"].concat(argv)
+    }
+
+    function timedOut(code) {
+        return code === 124 || code === 137 || code === 9
+    }
+
     Process {
         id: probe
-        command: ["/usr/bin/env", root.executable, "status", "--json"]
+        command: root.bounded(3, [root.executable, "status", "--json"])
         stdout: StdioCollector { id: statusOutput; waitForEnd: true }
-        stderr: StdioCollector {}
         onExited: code => root.acceptStatus(code, statusOutput.text)
     }
 
@@ -78,16 +89,16 @@ BarWidget {
             if (running || root.locked || !root.snapshot || (diagnostics && root.online)) return
             diagnosing = diagnostics
             root.message = ""
-            command = diagnostics ? ["/usr/bin/env", root.executable, "doctor"]
-                    : root.online ? ["systemctl", "--user", "stop", "helldeck.service"]
-                    : ["/usr/bin/env", root.executable + "-launch"]
+            command = root.bounded(10, diagnostics ? [root.executable, "doctor"]
+                    : root.online ? ["/usr/bin/systemctl", "--user", "stop", "helldeck.service"]
+                    : [root.executable + "-launch"])
             running = true
         }
         stdout: StdioCollector { id: output; waitForEnd: true }
-        stderr: StdioCollector { id: errors; waitForEnd: true }
         onExited: code => {
             if (root.opened && (diagnosing || code !== 0))
-                root.message = (output.text + "\n" + errors.text).trim().slice(0, 480)
+                root.message = root.timedOut(code) ? "Command timed out. Check HellDeck status."
+                        : output.text.trim().slice(0, 480)
                         || "Check the HellDeck user service log."
             root.refresh()
         }

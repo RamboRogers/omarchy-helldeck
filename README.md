@@ -6,9 +6,26 @@ See your Elgato Stream Deck MK.2 and four Helldivers 2 loadout slots in the Omar
 
 ## Installation
 
-1. Use Omarchy with Quickshell, Hyprland and a systemd user session. Tested on Omarchy 4.6.1 on x86-64 Linux.
-2. [Install HellDeck 0.2.0 or newer](https://github.com/RamboRogers/helldeck#setup) separately, including its desktop installer. Verify that `~/.local/bin/helldeck status --json` works. Hardware use requires the MK.2 and the device access described in HellDeck's setup instructions.
-3. Add the widget to the right side of the bar.
+Use Omarchy with Quickshell, Hyprland and a systemd user session. Tested on Omarchy 4.6.1 on x86-64 Linux. The widget uses Bash and GNU coreutils.
+
+### Build the controller first
+
+This widget runs the separate HellDeck controller. Build [HellDeck 0.2.0 at commit `ce4b442`](https://github.com/RamboRogers/helldeck/tree/ce4b4428a142c317a2c5272825a5ec8edcb605e3) from source so you can inspect exactly what will run. Install the [host packages](https://github.com/RamboRogers/helldeck/blob/ce4b4428a142c317a2c5272825a5ec8edcb605e3/README.md#1-host-packages-arch--omarchy) including `rust`, `base-devel` and `pkgconf`. Stop an existing controller before upgrading.
+
+Run these commands in a fresh directory. The checkout pins the controller, launcher and installer together. Cargo uses the committed lockfile and vendored dependencies offline.
+
+```sh
+git clone --no-checkout https://github.com/RamboRogers/helldeck.git helldeck &&
+  cd helldeck &&
+  git checkout --detach ce4b4428a142c317a2c5272825a5ec8edcb605e3 &&
+  cargo build --release --frozen &&
+  ./tools/install-desktop &&
+  ~/.local/bin/helldeck status --json
+```
+
+Check [MK.2 and virtual keyboard permissions](https://github.com/RamboRogers/helldeck/blob/ce4b4428a142c317a2c5272825a5ec8edcb605e3/README.md#3-check-your-deck--permissions) before starting. The widget trusts your locally installed commands. If you replace them, review the new source before enabling the widget.
+
+### Add the widget to the bar
 
 ```sh
 omarchy plugin add https://github.com/RamboRogers/omarchy-helldeck --enable
@@ -24,7 +41,7 @@ In Omarchy's bar settings you can hide the status label or loadout and adjust po
 
 ## What runs
 
-The widget reads local status through the HellDeck CLI. On request it runs the desktop launcher, stops `helldeck.service` with user-level systemctl, or displays local doctor output. The separate controller handles USB, screen capture for manual Sync, and virtual keyboard input. The widget never changes device permissions, downloads a backend, or sends your loadout over the network.
+The widget reads local status through the HellDeck CLI. Each command returns up to 8 KiB of combined output. Status checks time out after 3 seconds and user actions after 10 seconds, with a 1-second grace period before forced termination. On request it runs the desktop launcher, stops `helldeck.service` with user-level systemctl, or displays local doctor output. The separate controller handles USB, screen capture for manual Sync, and virtual keyboard input. The widget never changes device permissions, downloads a backend, or sends your loadout over the network.
 
 ## Removal
 
